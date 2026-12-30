@@ -1,16 +1,13 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace FocusFlow.Api.Migrations
-{
+namespace FocusFlow.Api.Migrations {
     /// <inheritdoc />
-    public partial class AddTaskAiFieldsAndDependencies : Migration
-    {
+    public partial class AddTaskAiFieldsAndDependencies : Migration {
         /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
+        protected override void Up(MigrationBuilder migrationBuilder) {
             migrationBuilder.AddColumn<string>(
                 name: "DurationText",
                 table: "Tasks",
@@ -46,13 +43,11 @@ namespace FocusFlow.Api.Migrations
 
             migrationBuilder.CreateTable(
                 name: "TaskDependencies",
-                columns: table => new
-                {
+                columns: table => new {
                     TaskItemId = table.Column<long>(type: "bigint", nullable: false),
                     DependsOnTaskId = table.Column<long>(type: "bigint", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_TaskDependencies", x => new { x.TaskItemId, x.DependsOnTaskId });
                     table.ForeignKey(
                         name: "FK_TaskDependencies_Tasks_DependsOnTaskId",
@@ -75,8 +70,7 @@ namespace FocusFlow.Api.Migrations
         }
 
         /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
+        protected override void Down(MigrationBuilder migrationBuilder) {
             migrationBuilder.DropTable(
                 name: "TaskDependencies");
 
