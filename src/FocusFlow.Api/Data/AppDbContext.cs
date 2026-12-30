@@ -13,6 +13,7 @@ public class AppDbContext
 
     public DbSet<Goal> Goals => Set<Goal>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<TaskDependency> TaskDependencies => Set<TaskDependency>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
     protected override void OnModelCreating(
@@ -65,6 +66,12 @@ public class AppDbContext
             entity.Property(t => t.Status)
                 .HasConversion<string>();
 
+            entity.Property(t => t.DurationText)
+                .HasMaxLength(200);
+
+            entity.Property(t => t.RecurrenceText)
+                .HasMaxLength(500);
+
             entity.HasOne(t => t.User)
                 .WithMany(u => u.Tasks)
                 .HasForeignKey(t => t.UserId);
@@ -75,6 +82,22 @@ public class AppDbContext
                 .IsRequired(false);
 
             entity.HasIndex(t => t.UserId);
+        });
+
+        modelBuilder.Entity<TaskDependency>(entity => {
+            entity.HasKey(d => new { d.TaskItemId, d.DependsOnTaskId });
+
+            entity.HasOne(d => d.TaskItem)
+                .WithMany(t => t.Dependencies)
+                .HasForeignKey(d => d.TaskItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(d => d.DependsOnTask)
+                .WithMany(t => t.Dependents)
+                .HasForeignKey(d => d.DependsOnTaskId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(d => d.DependsOnTaskId);
         });
 
         modelBuilder.Entity<UserPreference>(entity => {

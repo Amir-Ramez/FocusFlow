@@ -1,4 +1,5 @@
 using FocusFlow.Api.Data;
+using FocusFlow.Api.DTOs.AIDTOs;
 using FocusFlow.Api.DTOs.TaskDTOs;
 using FocusFlow.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -14,56 +15,39 @@ namespace FocusFlow.Api.Services {
 
     public class TaskService : ITaskService {
         private readonly AppDbContext _context;
+        private readonly AssistantClientService _assistant;
 
-        public TaskService(AppDbContext context) {
+        public TaskService(
+            AppDbContext context,
+            AssistantClientService assistant) {
             _context = context;
+            _assistant = assistant;
         }
 
         public async Task<List<TaskResponse>> GetTasksAsync(
             long userId) {
-            return await _context.Tasks
+            var tasks = await _context.Tasks
                 .AsNoTracking()
+                .Include(t => t.Dependencies)
                 .Where(t => t.UserId == userId)
-                .Select(t => new TaskResponse {
-                    Id = t.Id,
-                    UserId = t.UserId,
-                    GoalId = t.GoalId,
-                    Title = t.Title,
-                    Description = t.Description,
-                    DurationMinutes = t.DurationMinutes,
-                    Priority = t.Priority,
-                    Status = t.Status,
-                    Category = t.Category,
-                    Deadline = t.Deadline,
-                    CreatedAt = t.CreatedAt,
-                    UpdatedAt = t.UpdatedAt
-                })
                 .ToListAsync();
+
+            return tasks
+                .Select(TaskMapping.ToResponse)
+                .ToList();
         }
 
         public async Task<TaskResponse?> GetTaskByIdAsync(
             long id,
             long userId) {
-            return await _context.Tasks
+            var task = await _context.Tasks
                 .AsNoTracking()
-                .Where(t =>
+                .Include(t => t.Dependencies)
+                .FirstOrDefaultAsync(t =>
                     t.Id == id &&
-                    t.UserId == userId)
-                .Select(t => new TaskResponse {
-                    Id = t.Id,
-                    UserId = t.UserId,
-                    GoalId = t.GoalId,
-                    Title = t.Title,
-                    Description = t.Description,
-                    DurationMinutes = t.DurationMinutes,
-                    Priority = t.Priority,
-                    Status = t.Status,
-                    Category = t.Category,
-                    Deadline = t.Deadline,
-                    CreatedAt = t.CreatedAt,
-                    UpdatedAt = t.UpdatedAt
-                })
-                .FirstOrDefaultAsync();
+                    t.UserId == userId);
+
+            return task is null ? null : TaskMapping.ToResponse(task);
         }
 
         public async Task<TaskResponse?> CreateTaskAsync(
@@ -85,24 +69,17 @@ namespace FocusFlow.Api.Services {
                     return null;
             }
 
-            var now = DateTimeOffset.UtcNow;
+            var aiTask = TaskMapping.ToAiTask(request);
+            ThrowIfInvalid(aiTask);
 
-            var task = new TaskItem {
-                UserId = userId,
-                GoalId = request.GoalId,
-                Title = request.Title.Trim(),
-                Description = request.Description?.Trim(),
-                DurationMinutes = request.DurationMinutes,
-                Priority = request.Priority,
-                Status = TaskItemStatus.Planned,
-                Category = request.Category?.Trim(),
-                Deadline = request.Deadline,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
+            var decidedTask = await MakeSingleTaskDecisionAsync(aiTask);
+
+            var now = DateTimeOffset.UtcNow;
+            var task = TaskMapping.ToEntity(decidedTask, userId, now);
+            task.GoalId = request.GoalId;
+            task.Description = request.Description?.Trim();
 
             _context.Tasks.Add(task);
-
             await _context.SaveChangesAsync();
 
             return await GetTaskByIdAsync(task.Id, userId);
@@ -130,15 +107,15 @@ namespace FocusFlow.Api.Services {
                     return null;
             }
 
+            var aiTask = TaskMapping.ToAiTask(request);
+            ThrowIfInvalid(aiTask);
+
+            var decidedTask = await MakeSingleTaskDecisionAsync(aiTask);
+
+            TaskMapping.ApplyDecision(task, decidedTask);
             task.GoalId = request.GoalId;
-            task.Title = request.Title.Trim();
             task.Description = request.Description?.Trim();
-            task.DurationMinutes = request.DurationMinutes;
-            task.Priority = request.Priority;
             task.Status = request.Status;
-            task.Category = request.Category?.Trim();
-            task.Deadline = request.Deadline;
-            task.UpdatedAt = DateTimeOffset.UtcNow;
 
             await _context.SaveChangesAsync();
 
@@ -156,11 +133,42 @@ namespace FocusFlow.Api.Services {
             if (task is null)
                 return false;
 
+            var dependencies = await _context.TaskDependencies
+                .Where(d => d.TaskItemId == id || d.DependsOnTaskId == id)
+                .ToListAsync();
+
+            _context.TaskDependencies.RemoveRange(dependencies);
             _context.Tasks.Remove(task);
 
             await _context.SaveChangesAsync();
 
             return true;
+        }
+
+        private async Task<AiTaskDto> MakeSingleTaskDecisionAsync(AiTaskDto task) {
+            var response = await _assistant.MakeDecisionAsync(
+                new DecisionRequestDto {
+                    CurrentSchedule = [],
+                    NewExtractedTasks = [task],
+                    ProductivityAnalysis = null,
+                    UserPreferences = []
+                },
+                CancellationToken.None);
+
+            var decidedTasks = TaskValidation.ValidateDecisionResult(
+                [task],
+                response.NewExtractedTasks);
+
+            return decidedTasks[0];
+        }
+
+        private static void ThrowIfInvalid(AiTaskDto task) {
+            var errors = TaskValidation.ValidateTask(
+                task,
+                requireEstimatedDuration: true);
+
+            if (errors.Count > 0)
+                throw new ArgumentException(string.Join(" ", errors));
         }
     }
 }
