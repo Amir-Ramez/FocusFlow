@@ -10,9 +10,35 @@ namespace FocusFlow.Api.Controllers {
     [Authorize]
     public class TasksController : ControllerBase {
         private readonly ITaskService _taskService;
+        private readonly TaskExtractionService _extractionService;
 
-        public TasksController(ITaskService taskService) {
+        public TasksController(
+            ITaskService taskService,
+            TaskExtractionService extractionService) {
             _taskService = taskService;
+            _extractionService = extractionService;
+        }
+
+        [HttpPost("parse")]
+        public async Task<IActionResult> ParseTasks(
+            [FromBody] ParseTaskRequestDto request,
+            CancellationToken ct) {
+            try {
+                var result = await _extractionService.ParseAsync(
+                    request.Text,
+                    User.GetUserId(),
+                    ct);
+
+                return Ok(result);
+            }
+            catch (ArgumentException ex) {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (AssistantServiceException ex) {
+                return StatusCode(502, new {
+                    message = ex.Message
+                });
+            }
         }
 
         [HttpGet]
@@ -37,37 +63,57 @@ namespace FocusFlow.Api.Controllers {
         [HttpPost]
         public async Task<IActionResult> CreateTask(
             [FromBody] CreateTaskDto request) {
-            var task = await _taskService.CreateTaskAsync(
-                request,
-                User.GetUserId());
+            try {
+                var task = await _taskService.CreateTaskAsync(
+                    request,
+                    User.GetUserId());
 
-            if (task is null)
-                return BadRequest(new {
-                    message = "User or goal not found."
+                if (task is null)
+                    return BadRequest(new {
+                        message = "User or goal not found."
+                    });
+
+                return CreatedAtAction(
+                    nameof(GetTask),
+                    new { id = task.Id },
+                    task
+                );
+            }
+            catch (ArgumentException ex) {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (AssistantServiceException ex) {
+                return StatusCode(502, new {
+                    message = ex.Message
                 });
-
-            return CreatedAtAction(
-                nameof(GetTask),
-                new { id = task.Id },
-                task
-            );
+            }
         }
 
         [HttpPut("{id:long}")]
         public async Task<IActionResult> UpdateTask(
             long id,
             [FromBody] UpdateTaskDto request) {
-            var task = await _taskService.UpdateTaskAsync(
-                id,
-                request,
-                User.GetUserId());
+            try {
+                var task = await _taskService.UpdateTaskAsync(
+                    id,
+                    request,
+                    User.GetUserId());
 
-            if (task is null)
-                return NotFound(new {
-                    message = "Task or goal not found."
+                if (task is null)
+                    return NotFound(new {
+                        message = "Task or goal not found."
+                    });
+
+                return Ok(task);
+            }
+            catch (ArgumentException ex) {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (AssistantServiceException ex) {
+                return StatusCode(502, new {
+                    message = ex.Message
                 });
-
-            return Ok(task);
+            }
         }
 
         [HttpDelete("{id:long}")]

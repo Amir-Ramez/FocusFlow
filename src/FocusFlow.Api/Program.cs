@@ -74,11 +74,39 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.Configure<AssistantServiceSettings>(
+    builder.Configuration.GetSection(AssistantServiceSettings.SectionName));
+builder.Services.PostConfigure<AssistantServiceSettings>(settings => {
+    if (string.IsNullOrWhiteSpace(settings.ApiKey)) {
+        settings.ApiKey = Environment.GetEnvironmentVariable("AI_SERVICE_API_KEY")
+            ?? string.Empty;
+    }
+
+    if (string.IsNullOrWhiteSpace(settings.ExtractionBaseUrl))
+        settings.ExtractionBaseUrl = "http://localhost:8000/";
+    if (string.IsNullOrWhiteSpace(settings.DecisionBaseUrl))
+        settings.DecisionBaseUrl = "http://localhost:8001/";
+});
+
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IGoalService, GoalService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddHttpClient<AssistantClientService>(client => {
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+builder.Services.AddScoped<TaskExtractionService>();
 var app = builder.Build();
+
+var assistantSettings = app.Services
+    .GetRequiredService<Microsoft.Extensions.Options.IOptions<AssistantServiceSettings>>()
+    .Value;
+
+if (string.IsNullOrWhiteSpace(assistantSettings.ApiKey)) {
+    throw new InvalidOperationException(
+        "AI service API key is not configured. Set AssistantService:ApiKey " +
+        "with user secrets or the AI_SERVICE_API_KEY environment variable.");
+}
 
 
 if (app.Environment.IsDevelopment()) {
