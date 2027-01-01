@@ -11,7 +11,8 @@ public class AssistantServiceException(string message, Exception? inner = null)
 
 public class AssistantClientService(
     HttpClient http,
-    IOptions<AssistantServiceSettings> settings) {
+      IOptions<AssistantServiceSettings> settings,
+    ILogger<AssistantClientService> logger) {
     private readonly AssistantServiceSettings _settings = settings.Value;
 
     public async Task<ExtractTasksResponseDto> ExtractTasksAsync(
@@ -73,11 +74,12 @@ public class AssistantClientService(
 
             if (!response.IsSuccessStatusCode) {
                 var detail = await TryReadErrorDetailAsync(response, ct);
-                var message = string.IsNullOrWhiteSpace(detail)
-                    ? $"{failureMessage} ({(int)response.StatusCode})"
-                    : $"{failureMessage} {detail}";
+                logger.LogWarning(
+    "Assistant service returned {Status}: {Detail}",
+    (int)response.StatusCode,
+    detail);
 
-                throw new AssistantServiceException(message);
+                throw new AssistantServiceException(failureMessage);
             }
 
             return await response.Content.ReadFromJsonAsync<T>(ct)
