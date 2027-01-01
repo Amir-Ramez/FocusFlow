@@ -119,7 +119,9 @@ builder.Services.AddRateLimiter(options => {
             }));
 });
 
+builder.Services.AddProblemDetails();
 var app = builder.Build();
+app.UseExceptionHandler();
 
 var assistantSettings = app.Services
     .GetRequiredService<Microsoft.Extensions.Options.IOptions<AssistantServiceSettings>>()
