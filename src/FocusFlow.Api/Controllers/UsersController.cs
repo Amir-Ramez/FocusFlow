@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using FocusFlow.Api.DTOs.AuthDTOs;
 using FocusFlow.Api.DTOs.UserDTOs;
 using FocusFlow.Api.Extensions;
@@ -18,6 +19,7 @@ namespace FocusFlow.Api.Controllers {
 
         [HttpPost]
         [AllowAnonymous]
+        [EnableRateLimiting("login")]
         public async Task<ActionResult<AuthResponseDto>> Create([FromBody] CreateUserDto dto) {
             try {
                 var result = await _userService.RegisterAsync(dto);
