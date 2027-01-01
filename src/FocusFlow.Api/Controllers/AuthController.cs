@@ -2,6 +2,7 @@ using FocusFlow.Api.DTOs.AuthDTOs;
 using FocusFlow.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FocusFlow.Api.Controllers {
     [ApiController]
@@ -15,6 +16,7 @@ namespace FocusFlow.Api.Controllers {
 
         [HttpPost("login")]
         [AllowAnonymous]
+        [EnableRateLimiting("login")]
         public async Task<ActionResult<AuthResponseDto>> Login(
             [FromBody] LoginRequestDto dto) {
             var result = await _userService.LoginAsync(dto);

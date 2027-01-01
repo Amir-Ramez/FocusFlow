@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using FocusFlow.Api.Configuration;
 using FocusFlow.Api.Data;
 using FocusFlow.Api.Models;
@@ -96,7 +98,30 @@ builder.Services.AddHttpClient<AssistantClientService>(client => {
     client.Timeout = TimeSpan.FromSeconds(60);
 });
 builder.Services.AddScoped<TaskExtractionService>();
+
+builder.Services.AddRateLimiter(options => {
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", context =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(1)
+        }));
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? context.Connection.RemoteIpAddress?.ToString()
+                ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+});
+
+builder.Services.AddProblemDetails();
 var app = builder.Build();
+app.UseExceptionHandler();
 
 var assistantSettings = app.Services
     .GetRequiredService<Microsoft.Extensions.Options.IOptions<AssistantServiceSettings>>()
@@ -117,6 +142,7 @@ app.UseCors("Frontend");
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();

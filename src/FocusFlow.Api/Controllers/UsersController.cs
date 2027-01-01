@@ -4,6 +4,7 @@ using FocusFlow.Api.Extensions;
 using FocusFlow.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FocusFlow.Api.Controllers {
     [ApiController]
@@ -18,6 +19,7 @@ namespace FocusFlow.Api.Controllers {
 
         [HttpPost]
         [AllowAnonymous]
+        [EnableRateLimiting("login")]
         public async Task<ActionResult<AuthResponseDto>> Create([FromBody] CreateUserDto dto) {
             try {
                 var result = await _userService.RegisterAsync(dto);
