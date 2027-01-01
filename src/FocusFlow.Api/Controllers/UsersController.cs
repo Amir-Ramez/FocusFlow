@@ -1,10 +1,10 @@
-using Microsoft.AspNetCore.RateLimiting;
 using FocusFlow.Api.DTOs.AuthDTOs;
 using FocusFlow.Api.DTOs.UserDTOs;
 using FocusFlow.Api.Extensions;
 using FocusFlow.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FocusFlow.Api.Controllers {
     [ApiController]
